@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SURVIVAL 60</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <div id="game-container">
+
+        <!-- タイトル画面 -->
+        <div id="title-screen" class="screen">
+
+            <h1>SURVIVAL <span>60</span></h1>
+
+            <p class="subtitle">1秒でも長く生き残れ！</p>
+
+            <div id="name-input-area">
+                <label for="player-name">PLAYER NAME</label>
+                <input
+                    type="text"
+                    id="player-name"
+                    maxlength="12"
+                    placeholder="名前を入力"
+                    autocomplete="off"
+                 >
+            </div>
+
+            <button id="start-button">PLAY</button>
+
+            <!-- オンラインランキング -->
+            <section id="ranking-panel">
+                <h2>WORLD RANKING TOP 5</h2>
+
+                <div id="ranking-list">
+                     読み込み中...
+                </div>
+
+
+            </section>
+
+        </div>
+
+        <!-- ゲーム画面 -->
+        <div id="game-screen" class="screen hidden">
+
+            <div id="game-header">
+                <div class="timer">
+                    SURVIVAL TIME
+                    <strong id="timer">0.00</strong>
+                </div>
+            </div>
+
+            <canvas id="game-canvas"></canvas>
+
+            <!-- スマホ操作 -->
+            <div id="mobile-controls">
+
+                <div id="joystick-area">
+                    <div id="joystick"></div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- ゲームオーバー画面 -->
+        <div id="result-screen" class="screen hidden">
+
+            <h2>GAME OVER</h2>
+
+            <p>YOUR TIME</p>
+
+            <strong id="final-time">0.00</strong>
+
+            <p>SECONDS</p>
+
+            <button id="retry-button">RETRY</button>
+
+            <button id="title-button">TITLE</button>
+
+        </div>
+
+    </div>
+
+    <!-- Supabaseライブラリ -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Supabase接続設定 -->
+    <script src="supabase-config.js"></script>
+
+    <!-- ゲーム本体 -->
+    <script src="js/player.js"></script>
+    <script src="js/enemy.js"></script>
+    <script src="js/ranking.js"></script>
+    <script src="js/game.js"></script>
+
+</body>
+</html>

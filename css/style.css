@@ -1,0 +1,376 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    background: #080d1b;
+    color: white;
+    font-family: Arial, sans-serif;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#game-container {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+
+    position: relative;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.screen {
+    width: 100%;
+    height: 100%;
+
+    position: absolute;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* タイトル画面 */
+
+#title-screen h1 {
+    font-size: clamp(40px, 9vw, 80px);
+    font-weight: 900;
+    letter-spacing: 4px;
+    text-align: center;
+}
+
+#title-screen h1 span {
+    color: #00e5ff;
+}
+
+.subtitle {
+    margin-top: 15px;
+    color: #9caac5;
+    font-size: clamp(14px, 3vw, 18px);
+    text-align: center;
+}
+
+button {
+    background: #00c8e8;
+    border: none;
+    color: #06101c;
+
+    font-size: 20px;
+    font-weight: bold;
+
+    padding: 16px 65px;
+    margin-top: 40px;
+
+    border-radius: 8px;
+    cursor: pointer;
+
+    touch-action: manipulation;
+}
+
+button:active {
+    transform: scale(0.96);
+}
+
+.best-score {
+    margin-top: 35px;
+    color: #aab5ca;
+}
+
+.best-score span {
+    color: #00e5ff;
+}
+
+/* ゲーム画面 */
+
+#game-screen {
+    background: #0b1223;
+}
+
+#game-header {
+    position: absolute;
+    top: 15px;
+
+    z-index: 2;
+
+    text-align: center;
+}
+
+.timer {
+    color: #9caac5;
+    font-size: 13px;
+    letter-spacing: 2px;
+}
+
+.timer strong {
+    display: block;
+    font-size: 38px;
+    color: #00e5ff;
+}
+
+/* ゲームキャンバス */
+
+#game-canvas {
+    --board-size: min(88vw, 78dvh, 700px);
+
+    width: var(--board-size);
+    height: var(--board-size);
+
+    display: block;
+
+    background: #101a30;
+    border: 2px solid #263653;
+    border-radius: 12px;
+
+    touch-action: none;
+}
+
+/* スマホ操作 */
+
+#mobile-controls {
+    display: none;
+}
+
+#joystick-area {
+    width: 120px;
+    height: 120px;
+
+    border-radius: 50%;
+
+    background: rgba(38, 54, 83, 0.85);
+
+    border: 2px solid #435777;
+
+    position: relative;
+
+    touch-action: none;
+}
+
+#joystick {
+    width: 46px;
+    height: 46px;
+
+    background: #00e5ff;
+
+    border-radius: 50%;
+
+    position: absolute;
+
+    top: 35px;
+    left: 35px;
+
+    box-shadow: 0 0 15px rgba(0, 229, 255, 0.5);
+
+    pointer-events: none;
+}
+
+/* ゲームオーバー */
+
+#result-screen h2 {
+    font-size: clamp(35px, 8vw, 45px);
+    color: #ff4757;
+    margin-bottom: 35px;
+}
+
+#final-time {
+    font-size: clamp(50px, 12vw, 65px);
+    color: #00e5ff;
+}
+
+#result-screen p {
+    color: #aab5ca;
+}
+
+#title-button {
+    background: #263653;
+    color: white;
+    margin-top: 15px;
+}
+
+/* スマートフォン・タブレット */
+
+@media (pointer: coarse) {
+
+    #game-canvas {
+        --board-size: min(90vw, 57dvh, 700px);
+    }
+
+    #mobile-controls {
+        display: block;
+
+        position: absolute;
+
+        bottom: calc(18px + env(safe-area-inset-bottom));
+
+        z-index: 5;
+    }
+
+    button {
+        min-height: 55px;
+    }
+
+}
+
+/* 画面が低い場合 */
+
+@media (max-height: 600px) {
+
+    #game-canvas {
+        --board-size: min(85vw, 60dvh, 700px);
+    }
+
+    #game-header {
+        top: 5px;
+    }
+
+    .timer strong {
+        font-size: 28px;
+    }
+
+    #joystick-area {
+        width: 95px;
+        height: 95px;
+    }
+
+    #joystick {
+        width: 40px;
+        height: 40px;
+
+        top: 26px;
+        left: 26px;
+    }
+
+    #mobile-controls {
+        bottom: 10px;
+    }
+
+}
+
+#name-input-area {
+    margin: 20px auto;
+    text-align: center;
+}
+
+#name-input-area label {
+    display: block;
+    color: #00e5ff;
+    font-size: 13px;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+}
+
+#player-name {
+    width: 220px;
+    max-width: 80%;
+    padding: 12px;
+    border: 1px solid #00e5ff;
+    border-radius: 8px;
+    background: #101b30;
+    color: white;
+    font-size: 16px;
+    text-align: center;
+    outline: none;
+}
+
+#player-name::placeholder {
+    color: #8292aa;
+}
+
+#player-name:focus {
+    box-shadow: 0 0 10px #00e5ff;
+}
+
+/* =====================================
+   オンラインランキング
+===================================== */
+
+#ranking-panel {
+    width: 90%;
+    max-width: 360px;
+    margin: 25px auto 0;
+    padding: 15px;
+    background: #101b30;
+    border: 1px solid #00e5ff;
+    border-radius: 12px;
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.15);
+    box-sizing: border-box;
+}
+
+#ranking-panel h2 {
+    color: #00e5ff;
+    font-size: 16px;
+    letter-spacing: 2px;
+    text-align: center;
+    margin: 0 0 15px;
+}
+
+#ranking-list {
+    color: white;
+    font-size: 14px;
+}
+
+.ranking-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 5px;
+    border-bottom: 1px solid #263750;
+}
+
+.ranking-item:last-child {
+    border-bottom: none;
+}
+
+.ranking-rank {
+    width: 35px;
+    color: #00e5ff;
+    font-weight: bold;
+}
+
+.ranking-name {
+    flex: 1;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 8px;
+}
+
+.ranking-score {
+    color: #ffd700;
+    font-weight: bold;
+}
+
+#ranking-refresh-button {
+    display: block;
+    margin: 15px auto 0;
+    padding: 8px 18px;
+    color: #00e5ff;
+    background: transparent;
+    border: 1px solid #00e5ff;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+#ranking-refresh-button:hover {
+    background: #00e5ff;
+    color: #101b30;
+}
