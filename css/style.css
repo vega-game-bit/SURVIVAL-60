@@ -374,3 +374,16 @@ button:active {
     background: #00e5ff;
     color: #101b30;
 }
+
+/* =====================================
+   バージョン表示
+===================================== */
+
+#version-display {
+    margin-top: 20px;
+    color: #8292aa;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-align: center;
+    opacity: 0.7;
+}
