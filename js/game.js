@@ -7,14 +7,32 @@ const resultScreen = document.getElementById("result-screen");
 
 const timerText = document.getElementById("timer");
 const finalTime = document.getElementById("final-time");
+const bestScoreText = document.getElementById("best-score-text");
+const hpValueText = document.getElementById("hp-value");
+const hpFill = document.getElementById("hp-fill");
+const hpBar = document.getElementById("hp-bar");
+
+const ENEMY_SPAWN_INTERVAL_START = 1800;
+const ENEMY_SPAWN_INTERVAL_END = 1200;
+const DIFFICULTY_RAMP_SECONDS = 60;
+const SURVIVAL_TARGET_SECONDS = 60;
+const RECOVERY_ITEM_SPAWN_INTERVAL = 15000;
+const RECOVERY_AMOUNT = 25;
 
 let player;
 let enemies = [];
+let recoveryItem = null;
+let lastRecoveryItemTime = 0;
+let recoveryNotice = null;
 const playerNameInput = document.getElementById("player-name");
 
 let playerName = "";
 
+const DEBUG_MODE = new URLSearchParams(window.location.search).get("debug") === "1";
+
 let gameRunning = false;
+let debugInvincible = false;
+let debugRunUsed = false;
 
 let startTime = 0;
 let elapsedTime = 0;
@@ -24,12 +42,12 @@ let animationId = null;
 
 const keys = {};
 
-// ƒXƒ}ƒz‘€ì—p‚Ì“ü—Í’l
+// ã‚¹ãƒãƒ›æ“ä½œç”¨ã®å…¥åŠ›å€¤
 let joystickX = 0;
 let joystickY = 0;
 
 
-// ƒLƒƒƒ“ƒoƒXƒTƒCƒY’²®
+// ã‚­ãƒ£ãƒ³ãƒã‚¹ã‚µã‚¤ã‚ºèª¿æ•´
 function resizeCanvas() {
 
     const rect = canvas.getBoundingClientRect();
@@ -43,7 +61,7 @@ function resizeCanvas() {
 }
 
 
-// ‰æ–ÊƒTƒCƒY•ÏX
+// ç”»é¢ã‚µã‚¤ã‚ºå¤‰æ›´
 window.addEventListener("resize", () => {
 
     if (!gameRunning) return;
@@ -53,13 +71,13 @@ window.addEventListener("resize", () => {
 });
 
 
-// ƒQ[ƒ€ŠJn
+// ã‚²ãƒ¼ãƒ é–‹å§‹
 function startGame() {
 
-// ƒvƒŒƒCƒ„[–¼‚ğæ“¾
+// ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼åã‚’å–å¾—
 playerName = playerNameInput.value.trim().slice(0, 12);
 
-    // –¼‘O‚ª–¢“ü—Í‚Ìê‡
+    // åå‰ãŒæœªå…¥åŠ›ã®å ´åˆ
     if (!playerName) {
         playerName = "PLAYER";
         playerNameInput.value = playerName;
@@ -77,8 +95,17 @@ playerName = playerNameInput.value.trim().slice(0, 12);
     const height = canvas.clientHeight;
 
     player = new Player(width / 2, height / 2);
+    updateHpDisplay();
+    gameScreen.classList.remove("damage-flash");
+    debugInvincible = false;
+    debugRunUsed = false;
+    updateDebugControls();
+    document.getElementById("debug-panel").classList.add("hidden");
+    document.getElementById("debug-toggle").setAttribute("aria-expanded", "false");
 
     enemies = [];
+    recoveryItem = null;
+    recoveryNotice = null;
 
     joystickX = 0;
     joystickY = 0;
@@ -94,6 +121,7 @@ playerName = playerNameInput.value.trim().slice(0, 12);
     elapsedTime = 0;
 
     lastEnemyTime = startTime;
+    lastRecoveryItemTime = startTime;
 
     gameRunning = true;
 
@@ -102,7 +130,7 @@ playerName = playerNameInput.value.trim().slice(0, 12);
 }
 
 
-// “G‚ÌoŒ»
+// æ•µã®å‡ºç¾
 function spawnEnemy() {
 
     const width = canvas.clientWidth;
@@ -135,14 +163,45 @@ function spawnEnemy() {
 
     }
 
-    const speed = 1.2 + Math.min(elapsedTime / 40, 2);
+    // æ™‚é–“çµŒéã§é«˜é€Ÿå‹ãƒ»ã‚¿ãƒ³ã‚¯å‹ã®å‡ºç¾ç‡ã‚’ä¸Šã’ã‚‹
+    const difficulty = Math.min(elapsedTime / DIFFICULTY_RAMP_SECONDS, 1);
+    const roll = Math.random();
+    let type = "normal";
+    const speedThreshold = 0.15 + (0.25 * difficulty);
+    const tankThreshold = 0.05 + (0.20 * difficulty);
 
-    enemies.push(new Enemy(x, y, player, speed));
+    if (roll < tankThreshold) {
+        type = "tank";
+    } else if (roll < tankThreshold + speedThreshold) {
+        type = "speed";
+    }
+
+    const baseSpeed = 1.2 + Math.min(elapsedTime / 40, 2);
+    enemies.push(new Enemy(x, y, player, baseSpeed, type));
 
 }
 
 
-// “–‚½‚è”»’è
+// å›å¾©ã‚¢ã‚¤ãƒ†ãƒ ã‚’ç”»é¢å†…ã®ãƒ©ãƒ³ãƒ€ãƒ ãªä½ç½®ã«å‡ºç¾ã•ã›ã‚‹
+function spawnRecoveryItem() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const margin = 28;
+    let x = width / 2;
+    let y = height / 2;
+
+    // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã™ãè¿‘ãã«å‡ºãªã„ã‚ˆã†ã«ä½ç½®ã‚’é¸ã¶
+    for (let attempt = 0; attempt < 20; attempt++) {
+        x = margin + Math.random() * Math.max(1, width - margin * 2);
+        y = margin + Math.random() * Math.max(1, height - margin * 2);
+        if (Math.hypot(player.x - x, player.y - y) >= 100) break;
+    }
+
+    recoveryItem = new RecoveryItem(x, y);
+}
+
+
+// å½“ãŸã‚Šåˆ¤å®š
 function checkCollision(enemy) {
 
     const distance = Math.hypot(
@@ -155,7 +214,7 @@ function checkCollision(enemy) {
 }
 
 
-// ƒQ[ƒ€XV
+// ã‚²ãƒ¼ãƒ æ›´æ–°
 function update() {
 
     if (!gameRunning) return;
@@ -164,10 +223,18 @@ function update() {
 
     elapsedTime = (now - startTime) / 1000;
 
+    // 60ç§’ç”Ÿå­˜ã§ã‚²ãƒ¼ãƒ ã‚¯ãƒªã‚¢
+    if (elapsedTime >= SURVIVAL_TARGET_SECONDS) {
+        elapsedTime = SURVIVAL_TARGET_SECONDS;
+        timerText.textContent = elapsedTime.toFixed(2);
+        endGame(true);
+        return;
+    }
+
     timerText.textContent = elapsedTime.toFixed(2);
 
 
-    // PCƒL[ƒ{[ƒh‘€ì
+    // PCã‚­ãƒ¼ãƒœãƒ¼ãƒ‰æ“ä½œ
     let keyboardX = 0;
     let keyboardY = 0;
 
@@ -178,12 +245,12 @@ function update() {
     if (keys["ArrowRight"] || keys["d"]) keyboardX += 1;
 
 
-    // PC‚ÆƒXƒ}ƒz‚Ì“ü—Í‚ğ‡¬
+    // PCã¨ã‚¹ãƒãƒ›ã®å…¥åŠ›ã‚’åˆæˆ
     player.dx = keyboardX + joystickX;
     player.dy = keyboardY + joystickY;
 
 
-    // Î‚ßˆÚ“®‚Ì‘¬“x’²®
+    // æ–œã‚ç§»å‹•ã®é€Ÿåº¦èª¿æ•´
     const length = Math.hypot(player.dx, player.dy);
 
     if (length > 1) {
@@ -194,31 +261,38 @@ function update() {
     }
 
 
-    // ƒvƒŒƒCƒ„[ˆÚ“®
+    // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç§»å‹•
     player.update(
         canvas.clientWidth,
         canvas.clientHeight
     );
 
 
-    // “G‚ÌoŒ»
-    if (now - lastEnemyTime > 1800) {
+    // æ•µã®å‡ºç¾
+    const difficulty = Math.min(elapsedTime / DIFFICULTY_RAMP_SECONDS, 1);
+    const currentSpawnInterval = ENEMY_SPAWN_INTERVAL_START
+        - (ENEMY_SPAWN_INTERVAL_START - ENEMY_SPAWN_INTERVAL_END) * difficulty;
 
+    if (now - lastEnemyTime > currentSpawnInterval) {
         spawnEnemy();
-
         lastEnemyTime = now;
+    }
 
+    // å›å¾©ã‚¢ã‚¤ãƒ†ãƒ ã¯15ç§’ã”ã¨ã«å‡ºç¾ï¼ˆç”»é¢ä¸Šã«åŒæ™‚ã«1å€‹ã¾ã§ï¼‰
+    if (!recoveryItem && now - lastRecoveryItemTime >= RECOVERY_ITEM_SPAWN_INTERVAL) {
+        spawnRecoveryItem();
+        lastRecoveryItemTime = now;
     }
 
 
-    // ‰æ–Ê•`‰æ
+    // ç”»é¢æç”»
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
 
     ctx.clearRect(0, 0, width, height);
 
 
-    // ”wŒiƒOƒŠƒbƒh
+    // èƒŒæ™¯ã‚°ãƒªãƒƒãƒ‰
     ctx.strokeStyle = "#1c2b46";
     ctx.lineWidth = 1;
 
@@ -245,7 +319,48 @@ function update() {
     }
 
 
-    // “G‚ÌˆÚ“®‚Æ•`‰æ
+    // å›å¾©ã‚¢ã‚¤ãƒ†ãƒ ã®æç”»ã¨å–å¾—åˆ¤å®š
+    if (recoveryItem) {
+        recoveryItem.draw(ctx, now);
+
+        const itemDistance = Math.hypot(
+            player.x - recoveryItem.x,
+            player.y - recoveryItem.y
+        );
+
+        if (itemDistance < player.radius + recoveryItem.radius) {
+            const recoveredHp = Math.min(RECOVERY_AMOUNT, player.maxHp - player.hp);
+            player.hp = Math.min(player.maxHp, player.hp + RECOVERY_AMOUNT);
+            updateHpDisplay();
+            recoveryNotice = {
+                text: recoveredHp > 0 ? `+${recoveredHp} HP` : "HP FULL",
+                x: recoveryItem.x,
+                y: recoveryItem.y,
+                startedAt: now
+            };
+            recoveryItem = null;
+        }
+    }
+
+    // å›å¾©å–å¾—ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸
+    if (recoveryNotice) {
+        const noticeAge = now - recoveryNotice.startedAt;
+        if (noticeAge < 900) {
+            ctx.save();
+            ctx.globalAlpha = 1 - noticeAge / 900;
+            ctx.fillStyle = "#55f29b";
+            ctx.font = "bold 16px Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = "#35df83";
+            ctx.fillText(recoveryNotice.text, recoveryNotice.x, recoveryNotice.y - 22 - noticeAge * 0.025);
+            ctx.restore();
+        } else {
+            recoveryNotice = null;
+        }
+    }
+
+    // æ•µã®ç§»å‹•ã¨æç”»
     for (const enemy of enemies) {
 
         enemy.update();
@@ -253,30 +368,57 @@ function update() {
         enemy.draw(ctx);
 
 
-        // Õ“Ë”»’è
+        // è¡çªåˆ¤å®š
         if (checkCollision(enemy)) {
 
-            endGame();
+            // æ¥è§¦æ™‚ã«HPã‚’æ¸›ã‚‰ã™ã€‚ç„¡æ•µæ™‚é–“ä¸­ã®é€£ç¶šãƒ€ãƒ¡ãƒ¼ã‚¸ã¯é˜²æ­¢ã€‚
+            if (!debugInvincible && player.takeDamage(enemy.damage, now)) {
+                updateHpDisplay();
+                gameScreen.classList.remove("damage-flash");
+                // ã‚¯ãƒ©ã‚¹ã®å†ä»˜ä¸ã§è¢«å¼¾æ¼”å‡ºã‚’æ¯å›ç™ºç”Ÿã•ã›ã‚‹
+                void gameScreen.offsetWidth;
+                gameScreen.classList.add("damage-flash");
+                window.setTimeout(() => gameScreen.classList.remove("damage-flash"), 180);
+            }
 
-            return;
+            if (player.hp <= 0) {
+                endGame();
+                return;
+            }
 
         }
 
     }
 
 
-    // ƒvƒŒƒCƒ„[•`‰æ
-    player.draw(ctx);
+    // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼æç”»
+    player.draw(ctx, now);
 
 
-    // Ÿ‚ÌƒtƒŒ[ƒ€
+    // æ¬¡ã®ãƒ•ãƒ¬ãƒ¼ãƒ 
     animationId = requestAnimationFrame(update);
 
 }
 
 
-// ƒQ[ƒ€I—¹
-function endGame() {
+// HPã‚²ãƒ¼ã‚¸ã¨æ•°å€¤ã‚’æ›´æ–°
+function updateHpDisplay() {
+    if (!player) return;
+
+    const hp = Math.max(0, player.hp);
+    const percentage = (hp / player.maxHp) * 100;
+
+    hpValueText.textContent = `${hp} / ${player.maxHp}`;
+    hpFill.style.width = `${percentage}%`;
+    hpBar.setAttribute("aria-valuenow", String(hp));
+    hpBar.setAttribute("aria-valuemax", String(player.maxHp));
+
+    hpFill.classList.toggle("low", percentage <= 30);
+    hpFill.classList.toggle("medium", percentage > 30 && percentage <= 60);
+}
+
+// ã‚²ãƒ¼ãƒ çµ‚äº†
+function endGame(isClear = false) {
 
     gameRunning = false;
 
@@ -284,18 +426,28 @@ function endGame() {
 
     resetJoystick();
 
-    const score = elapsedTime;
+    const score = Math.min(elapsedTime, SURVIVAL_TARGET_SECONDS);
 
-    // Supabase‚ÖƒXƒRƒA‚ğ‘—M
-    Ranking.saveScore(playerName, score)
-           .then(() => {
-                 displayRanking();
-           });
+    // ãƒ‡ãƒãƒƒã‚°æ©Ÿèƒ½ã‚’ä½¿ã£ãŸãƒ—ãƒ¬ã‚¤ã¯ãƒ©ãƒ³ã‚­ãƒ³ã‚°ã«ç™»éŒ²ã—ãªã„
+    if (!debugRunUsed) {
+        Ranking.saveScore(playerName, score)
+            .then(() => {
+                updateBestScoreDisplay();
+                displayRanking();
+            });
+    }
 
-    // Œ‹‰Ê‚ğ•\¦
+    // çµæœã‚’è¡¨ç¤ºï¼ˆ60ç§’åˆ°é”ãªã‚‰GAME CLEARï¼‰
+    const resultTitle = document.getElementById("result-title");
+    const resultMessage = document.getElementById("result-message");
+    resultTitle.textContent = isClear ? "GAME CLEAR!" : "GAME OVER";
+    resultTitle.classList.toggle("clear", isClear);
+    resultMessage.textContent = debugRunUsed
+        ? (isClear ? "DEBUG CLEAR - NOT RANKED" : "DEBUG RUN - NOT RANKED")
+        : (isClear ? "60 SECONDS SURVIVED! YOU DID IT!" : "YOUR TIME");
     finalTime.textContent = score.toFixed(2);
 
-    // ƒxƒXƒgƒXƒRƒA‚ğ•\¦
+    // ãƒ™ã‚¹ãƒˆã‚¹ã‚³ã‚¢ã‚’è¡¨ç¤º
     gameScreen.classList.add("hidden");
 
     resultScreen.classList.remove("hidden");
@@ -303,8 +455,60 @@ function endGame() {
 }
 
 
-// ƒL[ƒ{[ƒh‘€ì
+// ãƒ‡ãƒãƒƒã‚°æ©Ÿèƒ½ï¼šF2ã‚­ãƒ¼ã¾ãŸã¯ç”»é¢ä¸Šã®ãƒœã‚¿ãƒ³ã§æ“ä½œãƒ‘ãƒãƒ«ã‚’é–‹é–‰
+const debugToggle = document.getElementById("debug-toggle");
+const debugPanel = document.getElementById("debug-panel");
+const debugInvincibleButton = document.getElementById("debug-invincible");
+
+// é€šå¸¸å…¬é–‹æ™‚ã¯ãƒ‡ãƒãƒƒã‚°UIã‚’éè¡¨ç¤ºã«ã—ã€?debug=1 ã®ã¨ãã ã‘æœ‰åŠ¹åŒ–ã™ã‚‹ã€‚
+if (!DEBUG_MODE) {
+    debugToggle.classList.add("hidden");
+    debugPanel.classList.add("hidden");
+}
+
+function updateDebugControls() {
+    debugInvincibleButton.textContent = `ç„¡æ•µï¼š${debugInvincible ? "ON" : "OFF"}`;
+    debugInvincibleButton.classList.toggle("active", debugInvincible);
+}
+
+debugToggle.addEventListener("click", () => {
+    if (!DEBUG_MODE) return;
+    const isOpening = debugPanel.classList.contains("hidden");
+    debugPanel.classList.toggle("hidden", !isOpening);
+    debugToggle.setAttribute("aria-expanded", String(isOpening));
+});
+
+debugInvincibleButton.addEventListener("click", () => {
+    if (!DEBUG_MODE || !gameRunning) return;
+    debugInvincible = !debugInvincible;
+    debugRunUsed = true;
+    updateDebugControls();
+});
+
+document.getElementById("debug-heal").addEventListener("click", () => {
+    if (!DEBUG_MODE || !gameRunning || !player) return;
+    player.hp = player.maxHp;
+    player.invulnerableUntil = 0;
+    debugRunUsed = true;
+    updateHpDisplay();
+});
+
+document.getElementById("debug-clear").addEventListener("click", () => {
+    if (!DEBUG_MODE || !gameRunning) return;
+    debugRunUsed = true;
+    elapsedTime = SURVIVAL_TARGET_SECONDS;
+    timerText.textContent = elapsedTime.toFixed(2);
+    endGame(true);
+});
+
+// ã‚­ãƒ¼ãƒœãƒ¼ãƒ‰æ“ä½œ
 window.addEventListener("keydown", (e) => {
+    if (e.key === "F2") {
+        if (!DEBUG_MODE) return;
+        e.preventDefault();
+        debugToggle.click();
+        return;
+    }
 
     const key = e.key.toLowerCase();
 
@@ -332,7 +536,7 @@ window.addEventListener("keyup", (e) => {
 });
 
 
-// ƒEƒBƒ“ƒhƒE‚©‚çƒtƒH[ƒJƒX‚ªŠO‚ê‚½‚Æ‚«
+// ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‹ã‚‰ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ãŒå¤–ã‚ŒãŸã¨ã
 window.addEventListener("blur", () => {
 
     Object.keys(keys).forEach(key => {
@@ -344,7 +548,7 @@ window.addEventListener("blur", () => {
 });
 
 
-// ƒXƒ}ƒz‚ÌƒWƒ‡ƒCƒXƒeƒBƒbƒN
+// ã‚¹ãƒãƒ›ã®ã‚¸ãƒ§ã‚¤ã‚¹ãƒ†ã‚£ãƒƒã‚¯
 const joystickArea = document.getElementById("joystick-area");
 
 const joystick = document.getElementById("joystick");
@@ -352,7 +556,7 @@ const joystick = document.getElementById("joystick");
 let joystickPointer = null;
 
 
-// ƒWƒ‡ƒCƒXƒeƒBƒbƒN‰Šú‰»
+// ã‚¸ãƒ§ã‚¤ã‚¹ãƒ†ã‚£ãƒƒã‚¯åˆæœŸåŒ–
 function resetJoystick() {
 
     joystickX = 0;
@@ -365,7 +569,7 @@ function resetJoystick() {
 }
 
 
-// ƒ^ƒbƒ`ŠJn
+// ã‚¿ãƒƒãƒé–‹å§‹
 joystickArea.addEventListener("pointerdown", (e) => {
 
     if (!gameRunning) return;
@@ -379,7 +583,7 @@ joystickArea.addEventListener("pointerdown", (e) => {
 });
 
 
-// ƒ^ƒbƒ`ˆÚ“®
+// ã‚¿ãƒƒãƒç§»å‹•
 joystickArea.addEventListener("pointermove", (e) => {
 
     if (joystickPointer !== e.pointerId) return;
@@ -389,7 +593,7 @@ joystickArea.addEventListener("pointermove", (e) => {
 });
 
 
-// ƒWƒ‡ƒCƒXƒeƒBƒbƒNˆÚ“®ˆ—
+// ã‚¸ãƒ§ã‚¤ã‚¹ãƒ†ã‚£ãƒƒã‚¯ç§»å‹•å‡¦ç†
 function moveJoystick(e) {
 
     const rect = joystickArea.getBoundingClientRect();
@@ -412,18 +616,18 @@ function moveJoystick(e) {
     }
 
 
-    // ƒXƒeƒBƒbƒN‚ÌŒ©‚½–Ú‚ğˆÚ“®
+    // ã‚¹ãƒ†ã‚£ãƒƒã‚¯ã®è¦‹ãŸç›®ã‚’ç§»å‹•
     joystick.style.transform = `translate(${dx}px, ${dy}px)`;
 
 
-    // “ü—Í•ûŒü‚ğ•Û‘¶
+    // å…¥åŠ›æ–¹å‘ã‚’ä¿å­˜
     joystickX = dx / maxDistance;
     joystickY = dy / maxDistance;
 
 }
 
 
-// ƒ^ƒbƒ`I—¹
+// ã‚¿ãƒƒãƒçµ‚äº†
 joystickArea.addEventListener("pointerup", resetJoystick);
 
 joystickArea.addEventListener("pointercancel", resetJoystick);
@@ -431,13 +635,13 @@ joystickArea.addEventListener("pointercancel", resetJoystick);
 joystickArea.addEventListener("lostpointercapture", resetJoystick);
 
 
-// ƒ{ƒ^ƒ“‘€ì
+// ãƒœã‚¿ãƒ³æ“ä½œ
 document.getElementById("start-button").addEventListener("click", startGame);
 
 document.getElementById("retry-button").addEventListener("click", startGame);
 
 
-// ƒ^ƒCƒgƒ‹‚Ö–ß‚é
+// ã‚¿ã‚¤ãƒˆãƒ«ã¸æˆ»ã‚‹
 document.getElementById("title-button").addEventListener("click", () => {
 
     cancelAnimationFrame(animationId);
@@ -452,16 +656,21 @@ document.getElementById("title-button").addEventListener("click", () => {
 
     titleScreen.classList.remove("hidden");
 
-    bestScoreText.textContent = Ranking.getBestScore().toFixed(2);
+    updateBestScoreDisplay();
 
 });
 
 
-// ƒxƒXƒgƒXƒRƒA•\¦
-bestScoreText.textContent = Ranking.getBestScore().toFixed(2);
+// ãƒ™ã‚¹ãƒˆã‚¹ã‚³ã‚¢è¡¨ç¤ºã‚’æ›´æ–°
+function updateBestScoreDisplay() {
+    if (!bestScoreText) return;
+    bestScoreText.textContent = Ranking.getBestScore().toFixed(2);
+}
+
+updateBestScoreDisplay();
 
 // =====================================
-// ƒIƒ“ƒ‰ƒCƒ“ƒ‰ƒ“ƒLƒ“ƒO•\¦
+// ã‚ªãƒ³ãƒ©ã‚¤ãƒ³ãƒ©ãƒ³ã‚­ãƒ³ã‚°è¡¨ç¤º
 // =====================================
 
 async function displayRanking() {
@@ -471,16 +680,16 @@ async function displayRanking() {
 
     const rankings = await Ranking.getRanking();
 
-    // ƒ‰ƒ“ƒLƒ“ƒO‚ª‘¶İ‚µ‚È‚¢ê‡
+    // ãƒ©ãƒ³ã‚­ãƒ³ã‚°ãŒå­˜åœ¨ã—ãªã„å ´åˆ
     if (!rankings || rankings.length === 0) {
         rankingList.textContent = "NO RECORDS YET";
         return;
     }
 
-    // •\¦“à—e‚ğ‰Šú‰»
+    // è¡¨ç¤ºå†…å®¹ã‚’åˆæœŸåŒ–
     rankingList.replaceChildren();
 
-    // TOP5‚ğ•\¦
+    // TOP5ã‚’è¡¨ç¤º
     rankings.slice(0, 5).forEach((item, index) => {
         const row = document.createElement("div");
         row.className = "ranking-item";
@@ -502,8 +711,8 @@ async function displayRanking() {
     });
 }
 
-// 30•b‚²‚Æ‚Éƒ‰ƒ“ƒLƒ“ƒO‚ğ©“®XV
+// 30ç§’ã”ã¨ã«ãƒ©ãƒ³ã‚­ãƒ³ã‚°ã‚’è‡ªå‹•æ›´æ–°
 setInterval(displayRanking, 30000);
 
-// ƒ^ƒCƒgƒ‹‰æ–Ê‚ğŠJ‚¢‚½‚Æ‚«‚Éƒ‰ƒ“ƒLƒ“ƒO‚ğæ“¾
+// ã‚¿ã‚¤ãƒˆãƒ«ç”»é¢ã‚’é–‹ã„ãŸã¨ãã«ãƒ©ãƒ³ã‚­ãƒ³ã‚°ã‚’å–å¾—
 displayRanking();

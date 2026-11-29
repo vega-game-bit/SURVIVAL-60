@@ -29,8 +29,9 @@
                  >
             </div>
 
-            
-            <p id="version-display">VER. 1.0.0</p>
+            <p class="best-score">BEST TIME: <span id="best-score-text">0.00</span> SEC</p>
+
+            <p id="version-display">VER. 1.1.0.0</p>
 
             <button id="start-button">PLAY</button>
 
@@ -55,6 +56,30 @@
                     SURVIVAL TIME
                     <strong id="timer">0.00</strong>
                 </div>
+                <div id="hp-panel" aria-label="プレイヤーHP">
+                    <div class="hp-label-row">
+                        <span>HP</span>
+                        <strong id="hp-value">100 / 100</strong>
+                    </div>
+                    <div id="hp-bar" role="progressbar" aria-label="HP" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                        <div id="hp-fill"></div>
+                    </div>
+                </div>
+                <div id="enemy-legend" aria-label="敵の種類">
+                    <span><i class="enemy-dot normal"></i>NORMAL</span>
+                    <span><i class="enemy-dot speed"></i>SPEED</span>
+                    <span><i class="enemy-dot tank"></i>TANK</span>
+                </div>
+                <button id="debug-toggle" type="button" aria-expanded="false">DEBUG</button>
+                <section id="debug-panel" class="hidden" aria-label="デバッグ操作">
+                    <strong>DEBUG MODE</strong>
+                    <div class="debug-actions">
+                        <button id="debug-invincible" type="button">無敵：OFF</button>
+                        <button id="debug-heal" type="button">HP全回復</button>
+                        <button id="debug-clear" type="button">即クリア</button>
+                    </div>
+                    <small>デバッグ使用時はランキングに登録されません</small>
+                </section>
             </div>
 
             <canvas id="game-canvas"></canvas>
@@ -73,9 +98,9 @@
         <!-- ゲームオーバー画面 -->
         <div id="result-screen" class="screen hidden">
 
-            <h2>GAME OVER</h2>
+            <h2 id="result-title">GAME OVER</h2>
 
-            <p>YOUR TIME</p>
+            <p id="result-message">YOUR TIME</p>
 
             <strong id="final-time">0.00</strong>
 
@@ -98,6 +123,7 @@
     <!-- ゲーム本体 -->
     <script src="js/player.js"></script>
     <script src="js/enemy.js"></script>
+    <script src="js/recovery-item.js"></script>
     <script src="js/ranking.js"></script>
     <script src="js/game.js"></script>
 
