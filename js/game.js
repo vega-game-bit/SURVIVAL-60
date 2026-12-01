@@ -46,6 +46,77 @@ const keys = {};
 let joystickX = 0;
 let joystickY = 0;
 
+// ==============================
+// 60 SERIES ANALYTICS
+// ==============================
+
+const ANALYTICS_GAME_ID = "SURVIVAL-60";
+const ANALYTICS_PLAYER_KEY = "60series_player_id";
+
+let analyticsSessionId = null;
+let analyticsFinishSent = false;
+
+// 匿名プレイヤーIDを取得
+function getAnalyticsPlayerId() {
+
+    let playerId = localStorage.getItem(ANALYTICS_PLAYER_KEY);
+
+    if (!playerId) {
+        playerId = crypto.randomUUID();
+        localStorage.setItem(ANALYTICS_PLAYER_KEY, playerId);
+    }
+
+    return playerId;
+}
+
+// 分析データをSupabaseへ送信
+async function sendAnalyticsEvent(
+    eventType,
+    durationSeconds = null,
+    result = null
+) {
+
+    if (!window.supabaseClient || !analyticsSessionId) {
+        console.warn("分析データを送信できませんでした。");
+        return;
+    }
+
+    const { error } = await window.supabaseClient
+        .from("game_analytics_events")
+        .insert({
+            game_id: ANALYTICS_GAME_ID,
+            player_id: getAnalyticsPlayerId(),
+            session_id: analyticsSessionId,
+            event_type: eventType,
+            duration_seconds: durationSeconds,
+            result: result
+        });
+
+    if (error) {
+        console.error("分析データ送信エラー:", error);
+    }
+}
+
+// ゲーム終了データを記録
+function finishAnalyticsSession(result) {
+
+    if (analyticsFinishSent || !analyticsSessionId) {
+        return;
+    }
+
+    analyticsFinishSent = true;
+
+    const duration = Math.max(
+        0,
+        Math.floor(elapsedTime)
+    );
+
+    sendAnalyticsEvent(
+        "finish",
+        duration,
+        result
+    );
+}
 
 // キャンバスサイズ調整
 function resizeCanvas() {
@@ -123,9 +194,15 @@ playerName = playerNameInput.value.trim().slice(0, 12);
     lastEnemyTime = startTime;
     lastRecoveryItemTime = startTime;
 
-    gameRunning = true;
+gameRunning = true;
 
-    update();
+// 分析データ：新しいセッションを開始
+analyticsSessionId = crypto.randomUUID();
+analyticsFinishSent = false;
+
+sendAnalyticsEvent("start");
+
+update();
 
 }
 
@@ -421,6 +498,11 @@ function updateHpDisplay() {
 function endGame(isClear = false) {
 
     gameRunning = false;
+
+    // 分析データ：ゲーム終了
+    finishAnalyticsSession(
+        isClear ? "clear" : "gameover"
+    );
 
     cancelAnimationFrame(animationId);
 
