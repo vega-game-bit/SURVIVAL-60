@@ -32,7 +32,8 @@ const Ranking = {
                 .insert([
                     {
                         player_name: playerName,
-                        score: Number(score.toFixed(2))
+                        score: Number(score.toFixed(2)),
+                        game_id: "SURVIVAL-60"
                     }
                 ])
                 .select();
@@ -62,6 +63,7 @@ const Ranking = {
             const { data, error } = await window.supabaseClient
                 .from("scores")
                 .select("player_name, score, created_at")
+                .eq("game_id", "SURVIVAL-60")
                 .order("score", { ascending: false })
                 .limit(10);
 
